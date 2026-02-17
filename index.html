@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<title>HackOS v2.4 — OSA 5: PALJASTUS (LAAJENNETTU)</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;700&family=Orbitron:wght@400;700;900&family=VT323&display=swap');
+:root{--red:#ff2244;--green:#00ff88;--amber:#ffaa00;--cyan:#00ddff;--purple:#cc44ff;--bg:#080808;--win-bg:#101010;--text:#ffffff;--text-dim:#cccccc;--glow-r:0 0 12px #ff224488;}
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;}
+body{font-family:'Fira Code',monospace;background:var(--bg);color:var(--text);width:100vw;height:100vh;overflow:hidden;}
+#scanlines{position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.07) 2px,rgba(0,0,0,0.07) 4px);pointer-events:none;z-index:9999;}
+#vignette{position:fixed;inset:0;background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,0.88) 100%);pointer-events:none;z-index:9998;}
+#intro{position:fixed;inset:0;background:#000;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;}
+#intro-canvas{position:absolute;inset:0;}
+.intro-text{position:relative;z-index:10;text-align:center;pointer-events:none;}
+#intro-chapter{font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:8px;color:#444;margin-bottom:14px;opacity:0;transition:opacity 1s;}
+#intro-title{font-family:'VT323',monospace;font-size:76px;color:#fff;text-shadow:0 0 40px #fff,0 0 80px rgba(255,255,255,0.2);line-height:1;margin-bottom:20px;opacity:0;transition:opacity 1.5s;}
+#intro-sub{font-size:13px;color:#666;letter-spacing:3px;margin-bottom:32px;opacity:0;transition:opacity 1s;}
+#intro-recap{max-width:620px;font-size:13px;line-height:2.3;color:#555;opacity:0;transition:opacity 1s;}
+#intro-recap .hl{color:#aaa;} .r{color:#ff2244;} .g{color:#00ff88;} .c{color:#00ddff;} .p{color:#cc44ff;} .a{color:#ffaa00;}
+#intro-skip{position:absolute;bottom:30px;right:30px;font-size:11px;color:#333;letter-spacing:2px;cursor:pointer;z-index:20;transition:color .3s;}
+#intro-skip:hover{color:#777;}
+#intro-bar-wrap{position:absolute;bottom:0;left:0;right:0;height:3px;background:#111;}
+#intro-bar{height:100%;background:#fff;width:0%;transition:width .1s linear;}
+#phase-banner{position:absolute;top:0;left:0;right:0;height:0;overflow:hidden;transition:height .4s;display:flex;align-items:center;justify-content:center;z-index:20;font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:4px;}
+#phase-banner.on{height:28px;}
+#phase-banner.p1{background:linear-gradient(90deg,#0a0000,#1a0000,#0a0000);border-bottom:1px solid var(--red);color:var(--red);}
+#phase-banner.p2{background:linear-gradient(90deg,#000a00,#001a00,#000a00);border-bottom:1px solid var(--green);color:var(--green);}
+#phase-banner.p3{background:linear-gradient(90deg,#00000a,#00001a,#00000a);border-bottom:1px solid var(--cyan);color:var(--cyan);}
+#phase-banner.p4{background:linear-gradient(90deg,#0a0a00,#1a1a00,#0a0a00);border-bottom:1px solid var(--amber);color:var(--amber);}
+#desktop{position:absolute;top:0;left:0;width:100%;height:calc(100% - 42px);background:#080808;overflow:hidden;}
+#desktop::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,0.015) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.015) 1px,transparent 1px);background-size:55px 55px;}
+.desktop-icon{position:absolute;width:76px;text-align:center;cursor:pointer;padding:6px;border:1px solid transparent;border-radius:3px;transition:all .2s;}
+.desktop-icon:hover{background:rgba(255,255,255,0.04);border-color:#444;}
+.desktop-icon.locked{opacity:.3;cursor:not-allowed;}
+.desktop-icon.unlocked{animation:uPop .4s ease;}
+@keyframes uPop{0%{transform:scale(.8)}60%{transform:scale(1.1)}100%{transform:scale(1)}}
+.icon-glyph{font-size:28px;display:block;margin-bottom:5px;filter:drop-shadow(0 0 5px #fff);}
+.icon-label{font-size:10px;color:var(--text-dim);word-break:break-word;line-height:1.3;}
+.badge{position:absolute;top:2px;right:2px;background:var(--red);color:#fff;font-size:9px;width:14px;height:14px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Orbitron',sans-serif;}
+#taskbar{position:absolute;bottom:0;left:0;right:0;height:42px;background:#050505;border-top:1px solid #222;display:flex;align-items:center;gap:4px;padding:0 8px;z-index:100;}
+#start-btn{background:#111;border:1px solid #444;color:#ccc;font-family:'Orbitron',sans-serif;font-size:10px;font-weight:700;padding:5px 12px;cursor:pointer;letter-spacing:2px;transition:all .15s;}
+#start-btn:hover{background:#222;color:#fff;border-color:#fff;}
+.taskbar-sep{width:1px;height:24px;background:#222;margin:0 4px;}
+.taskbar-win{background:rgba(255,255,255,0.04);border:1px solid #333;color:#888;font-size:11px;padding:4px 10px;cursor:pointer;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:all .15s;}
+.taskbar-win:hover,.taskbar-win.active{background:rgba(255,255,255,.1);color:#fff;border-color:#666;}
+#taskbar-right{margin-left:auto;display:flex;align-items:center;gap:14px;}
+#clock{font-family:'VT323',monospace;font-size:22px;color:#fff;}
+#phase-ind{font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:2px;color:#555;}
+#etimer{font-family:'Orbitron',sans-serif;font-size:11px;color:var(--red);letter-spacing:1px;display:none;}
+#etimer.on{display:block;}
+#etimer.urgent{animation:blink2 .8s infinite;}
+@keyframes blink2{0%,100%{opacity:1}50%{opacity:.3}}
+.window{position:absolute;min-width:300px;min-height:200px;background:var(--win-bg);border:1px solid #333;box-shadow:0 0 20px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden;}
+.window.focused{border-color:#666;box-shadow:0 0 30px rgba(255,255,255,.06);z-index:50!important;}
+.titlebar{height:30px;background:#141414;border-bottom:1px solid #222;display:flex;align-items:center;padding:0 8px;gap:8px;cursor:move;flex-shrink:0;}
+.titlebar-dots{display:flex;gap:5px;}
+.dot{width:10px;height:10px;border-radius:50%;cursor:pointer;transition:transform .15s;}
+.dot:hover{transform:scale(1.2);}
+.dot-close{background:var(--red);}
+.dot-min{background:var(--amber);}
+.dot-max{background:#333;}
+.titlebar-title{font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:2px;color:#ccc;flex:1;text-align:center;}
+.win-content{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+.resize-handle{position:absolute;bottom:0;right:0;width:14px;height:14px;cursor:se-resize;background:linear-gradient(135deg,transparent 50%,#333 50%);opacity:.4;}
+.toutput{flex:1;overflow-y:auto;padding:10px;font-size:13px;line-height:1.75;scrollbar-width:thin;scrollbar-color:#333 transparent;}
+.toutput::-webkit-scrollbar{width:3px;}
+.toutput::-webkit-scrollbar-thumb{background:#333;}
+.tl{margin:1px 0;word-break:break-all;}
+.tl.cmd{color:#fff;} .tl.err{color:var(--red);} .tl.ok{color:var(--green);} .tl.info{color:var(--cyan);} .tl.dim{color:#cccccc;} .tl.warn{color:var(--amber);} .tl.hdr{font-family:'VT323',monospace;font-size:22px;color:#fff;} .tl.story{color:#dddddd;font-style:italic;border-left:2px solid #333;padding-left:8px;margin:3px 0;} .tl.pur{color:var(--purple);} .tl.sep{color:#2a2a2a;}
+.tinput-row{display:flex;align-items:center;padding:6px 10px;border-top:1px solid #1a1a1a;flex-shrink:0;}
+.tprompt{color:#aaa;margin-right:6px;font-size:13px;white-space:nowrap;}
+.tinput{flex:1;background:transparent;border:none;outline:none;color:#fff;font-family:'Fira Code',monospace;font-size:13px;caret-color:#fff;}
+.ftree-layout{display:flex;flex:1;overflow:hidden;}
+.ftree-sidebar{width:180px;border-right:1px solid #1a1a1a;overflow-y:auto;padding:6px;flex-shrink:0;}
+.ftree-sidebar h4{font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:#444;margin-bottom:8px;padding:4px 6px;}
+.ftree-item{padding:5px 8px;cursor:pointer;font-size:11px;color:#888;transition:all .1s;border:1px solid transparent;border-radius:2px;margin-bottom:2px;}
+.ftree-item:hover,.ftree-item.sel{background:rgba(255,255,255,.05);border-color:#333;color:#ddd;}
+.ftree-item.new-f{color:var(--amber);}
+.ftree-item.locked-f{color:#333;cursor:not-allowed;}
+.fcontent{flex:1;overflow-y:auto;padding:14px;font-size:12px;line-height:1.9;white-space:pre-wrap;color:#cccccc;scrollbar-width:thin;scrollbar-color:#333 transparent;}
+.fcontent h2{font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:3px;color:#fff;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #222;}
+.ftag{display:inline-block;font-size:9px;font-family:'Orbitron',sans-serif;letter-spacing:1px;padding:2px 6px;border:1px solid;margin-bottom:10px;}
+.ftag.cls{color:var(--red);border-color:var(--red);} .ftag.sec{color:var(--green);border-color:var(--green);} .ftag.per{color:var(--cyan);border-color:var(--cyan);}
+.chat-layout{display:flex;flex:1;overflow:hidden;}
+.chat-sb{width:150px;border-right:1px solid #1a1a1a;overflow-y:auto;flex-shrink:0;}
+.chat-sb h4{font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:#444;padding:10px 10px 6px;}
+.chat-ct{padding:8px 10px;cursor:pointer;border-bottom:1px solid #111;transition:all .1s;position:relative;}
+.chat-ct:hover,.chat-ct.sel{background:rgba(255,255,255,.04);}
+.cc-name{font-size:12px;color:#bbb;}
+.cc-sub{font-size:9px;color:#555;margin-top:2px;}
+.cc-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;}
+.cc-dot.on{background:var(--green);box-shadow:0 0 4px var(--green);} .cc-dot.off{background:#444;}
+.cc-unread{position:absolute;top:8px;right:8px;background:var(--red);color:#fff;font-size:8px;width:14px;height:14px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Orbitron',sans-serif;}
+.chat-main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.chat-hdr{padding:8px 12px;border-bottom:1px solid #1a1a1a;font-size:11px;color:#666;display:flex;justify-content:space-between;flex-shrink:0;}
+.chat-msgs{flex:1;overflow-y:auto;padding:10px;font-size:12px;line-height:1.8;scrollbar-width:thin;scrollbar-color:#222 transparent;}
+.chat-msgs::-webkit-scrollbar{width:3px;}
+.chat-msgs::-webkit-scrollbar-thumb{background:#222;}
+.cmsg{margin:4px 0;}
+.cmsg.them .cbub{background:#181818;border:1px solid #2a2a2a;color:#cccccc;padding:7px 11px;display:inline-block;max-width:82%;font-size:12px;line-height:1.7;}
+.cmsg.you .cbub{background:#151525;border:1px solid #2a2a3a;color:#aabbdd;padding:7px 11px;display:inline-block;max-width:82%;font-size:12px;float:right;clear:both;}
+.cmsg .cnick{font-size:9px;color:#555;margin-bottom:3px;}
+.cmsg.you .cnick{text-align:right;color:#446;}
+.cmsg.sys{text-align:center;font-size:10px;color:#444;font-style:italic;margin:8px 0;clear:both;}
+.chat-quick{display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px;border-top:1px solid #111;flex-shrink:0;}
+.qbtn{font-size:10px;color:#666;border:1px solid #2a2a2a;padding:3px 8px;cursor:pointer;background:transparent;font-family:'Fira Code',monospace;transition:all .15s;}
+.qbtn:hover{border-color:#666;color:#ccc;}
+.chat-inp-row{display:flex;gap:6px;padding:7px 10px;border-top:1px solid #1a1a1a;flex-shrink:0;}
+.cinput{flex:1;background:transparent;border:1px solid #222;color:#ddd;font-family:'Fira Code',monospace;font-size:12px;padding:5px 10px;outline:none;}
+.cinput:focus{border-color:#555;}
+.csend{background:transparent;border:1px solid #444;color:#888;font-size:11px;padding:5px 12px;cursor:pointer;transition:all .15s;}
+.csend:hover{border-color:#fff;color:#fff;}
+.mb-layout{display:flex;flex:1;overflow:hidden;}
+.mb-list{width:200px;border-right:1px solid #1a1a1a;overflow-y:auto;flex-shrink:0;}
+.mb-list h4{font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:#444;padding:10px 10px 6px;border-bottom:1px solid #111;}
+.mb-item{padding:10px 12px;cursor:pointer;border-bottom:1px solid #111;transition:all .1s;}
+.mb-item:hover,.mb-item.sel{background:rgba(255,255,255,.04);}
+.mb-item .mbt{font-size:11px;color:#bbb;margin-bottom:3px;}
+.mb-item .mbp{font-size:9px;font-family:'Orbitron',sans-serif;letter-spacing:1px;}
+.mb-item.done .mbt{text-decoration:line-through;color:#555;} .mb-item.done .mbp{color:var(--green);}
+.mb-item.active .mbp{color:var(--amber);} .mb-item.locked-m .mbt{color:#333;} .mb-item.locked-m .mbp{color:#333;}
+.mb-detail{flex:1;overflow-y:auto;padding:16px;font-size:12px;line-height:1.9;}
+.mb-detail h2{font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:3px;color:#fff;margin-bottom:10px;}
+.mb-detail p{color:#cccccc;margin-bottom:8px;}
+.mbstep{display:flex;gap:10px;margin-bottom:8px;padding:8px 10px;border:1px solid #1a1a1a;}
+.mbstep .snum{color:var(--amber);font-family:'Orbitron',sans-serif;font-size:11px;flex-shrink:0;}
+.mbstep .stxt{color:#cccccc;font-size:12px;}
+.mbstep.done{border-color:#1a2a1a;} .mbstep.done .snum{color:var(--green);} .mbstep.done .stxt{color:#778877;text-decoration:line-through;}
+.map-hud{padding:7px 12px;border-bottom:1px solid #1a1a1a;display:flex;gap:14px;font-size:10px;flex-shrink:0;flex-wrap:wrap;}
+.hud-item{display:flex;align-items:center;gap:6px;}
+.hud-lbl{color:#555;font-family:'Orbitron',sans-serif;letter-spacing:1px;}
+.hud-val{color:#cccccc;} .hud-val.danger{color:var(--red);} .hud-val.safe{color:var(--green);} .hud-val.warn{color:var(--amber);}
+.emap{flex:1;position:relative;overflow:hidden;}
+.emap canvas{width:100%;height:100%;}
+.choice-screen{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;overflow-y:auto;}
+.choice-title{font-family:'VT323',monospace;font-size:44px;color:#fff;margin-bottom:4px;}
+.choice-sub{font-size:10px;color:#555;letter-spacing:3px;font-family:'Orbitron',sans-serif;margin-bottom:18px;}
+.choice-ctx{color:#aaaaaa;font-size:12px;line-height:1.9;max-width:440px;margin-bottom:24px;}
+.choice-opts{display:flex;flex-direction:column;gap:10px;width:100%;max-width:460px;}
+.copt{padding:12px 16px;cursor:pointer;font-size:12px;transition:all .2s;border:1px solid;font-family:'Fira Code',monospace;text-align:left;}
+.copt .ot{font-size:13px;margin-bottom:4px;} .copt .od{font-size:11px;opacity:.7;line-height:1.5;}
+.copt.noble{border-color:var(--cyan);color:var(--cyan);background:rgba(0,221,255,.04);}
+.copt.noble:hover{background:rgba(0,221,255,.12);}
+.copt.dark{border-color:var(--red);color:var(--red);background:rgba(255,34,68,.04);}
+.copt.dark:hover{background:rgba(255,34,68,.12);}
+.copt.neutral{border-color:#555;color:#aaa;background:transparent;}
+.copt.neutral:hover{border-color:#888;color:#ddd;}
+.copt.dis{opacity:.3;cursor:not-allowed;}
+#progress-panel{position:absolute;top:36px;right:10px;background:rgba(8,8,8,.97);border:1px solid #2a2a2a;padding:12px 14px;font-size:11px;min-width:210px;}
+#progress-panel h4{font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:#444;margin-bottom:10px;}
+#phase-prog{font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:2px;color:#666;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #1a1a1a;}
+.obj-item{display:flex;align-items:center;gap:6px;margin:3px 0;}
+.obj-check{color:var(--green);} .obj-pending{color:#444;} .obj-locked{color:#222;}
+.obj-text{font-size:11px;}
+.obj-text.done{color:#555;text-decoration:line-through;} .obj-text.active{color:#ddd;} .obj-text.locked{color:#333;}
+#notifs{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9990;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;}
+.notif{background:#0d0d0d;border:1px solid #555;padding:10px 20px;min-width:280px;max-width:420px;font-size:12px;color:#ddd;animation:dropIn .3s ease;text-align:center;}
+.notif.danger{border-color:var(--red);color:var(--red);} .notif.success{border-color:var(--green);color:var(--green);} .notif.info{border-color:var(--cyan);color:var(--cyan);} .notif.ally{border-color:var(--purple);color:var(--purple);} .notif.phase{border-color:var(--amber);color:var(--amber);font-family:'Orbitron',sans-serif;letter-spacing:2px;}
+.ntitle{font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:3px;margin-bottom:4px;color:#777;}
+.notif.danger .ntitle{color:var(--red);} .notif.success .ntitle{color:var(--green);} .notif.info .ntitle{color:var(--cyan);} .notif.ally .ntitle{color:var(--purple);} .notif.phase .ntitle{color:var(--amber);}
+@keyframes dropIn{from{transform:translateY(-20px);opacity:0}to{transform:translateY(0);opacity:1}}
+.end-screen{position:fixed;inset:0;z-index:99990;display:none;flex-direction:column;align-items:center;justify-content:center;font-family:'VT323',monospace;text-align:center;padding:40px;overflow-y:auto;}
+.end-screen.visible{display:flex;}
+#end-noble{background:radial-gradient(ellipse at center,#000a0a 0%,#000 100%);}
+#end-dark{background:radial-gradient(ellipse at center,#0a0000 0%,#000 100%);}
+#end-neutral{background:#000;}
+#end-caught{background:radial-gradient(ellipse at center,#0a0000 0%,#000 100%);}
+.end-title{font-size:68px;margin-bottom:16px;}
+.end-sub{font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:6px;margin-bottom:24px;opacity:.6;}
+.end-body{font-size:17px;color:#888;margin-bottom:20px;line-height:2.3;max-width:640px;}
+.end-epi{font-size:13px;color:#555;margin-bottom:28px;max-width:560px;line-height:2;font-style:italic;}
+.end-cr{font-size:13px;margin-bottom:30px;}
+.rbtn{background:transparent;border:1px solid #555;color:#888;font-family:'Fira Code',monospace;font-size:14px;padding:10px 36px;cursor:pointer;transition:all .2s;}
+.rbtn:hover{border-color:#fff;color:#fff;}
+.btn{background:transparent;border:1px solid #555;color:#ccc;font-family:'Fira Code',monospace;font-size:12px;padding:6px 16px;cursor:pointer;transition:all .15s;}
+.btn:hover{border-color:#fff;color:#fff;}
+.btn.g{border-color:var(--green);color:var(--green);} .btn.g:hover{background:var(--green);color:#000;}
+.btn.r{border-color:var(--red);color:var(--red);}
+</style>
+</head>
+<body>
+<div id="scanlines"></div>
+<div id="vignette"></div>
+<div id="intro">
+  <canvas id="intro-canvas"></canvas>
+  <div class="intro-text">
+    <div id="intro-chapter">HACK OS v2.4 — VIIMEINEN LUKU</div>
+    <div id="intro-title">PALJASTUS</div>
+    <div id="intro-sub">// OSA 5: PAKENE JA SELVIÄ — LAAJENNETTU //</div>
+    <div id="intro-recap">
+      Neljä operaatiota. Yksi tarkoitus.<br><br>
+      <span class="hl g">Nova Corp</span> paljastettiin. <span class="hl r">Viktor Chain</span> pidätettiin.<br>
+      <span class="hl c">GHOST</span> neutraloitiin. <span class="hl p">VAULT-7734</span> julkaistiin.<br><br>
+      Maailma tietää nyt. Mutta hinta oli korkea.<br>
+      <span class="hl a">Sinä olet paljastunut.</span><br><br>
+      <span class="hl">Nova Corpin turvallisuusjoukko — 40 miestä —<br>
+      tietää nimesi, kasvosi, osoitteesi.<br><br>
+      Sinulla on 35 minuuttia. Neljä vaihetta. Yksi päätös.<br>
+      Tee se oikein.</span>
+    </div>
+  </div>
+  <div id="intro-skip" onclick="skipIntro()">OHITA [ESC]</div>
+  <div id="intro-bar-wrap"><div id="intro-bar"></div></div>
+</div>
+<div id="phase-banner"></div>
+<div id="desktop"></div>
+<div id="taskbar">
+  <button id="start-btn" onclick="toggleSM()">▶ GHOST OS</button>
+  <div class="taskbar-sep"></div>
+  <div id="tbwins"></div>
+  <div id="taskbar-right">
+    <span id="phase-ind">VAIHE 1/4</span>
+    <div id="etimer">⏱ <span id="tval">35:00</span></div>
+    <span id="clock">00:00</span>
+  </div>
+</div>
+<div id="notifs"></div>
+<div class="end-screen" id="end-noble">
+  <div class="end-title" style="color:var(--cyan);">✦ VAPAUS</div>
+  <div class="end-sub" style="color:var(--cyan);">PARAS LOPPU</div>
+  <div class="end-body" id="nb"></div>
+  <div class="end-epi" id="ne"></div>
+  <div class="end-cr" style="color:var(--cyan);">HackOS-sarja päättyy. Oikeudenmukaisuus voitti.</div>
+  <button class="rbtn" onclick="location.reload()">↺ PELAA ALUSTA</button>
+</div>
+<div class="end-screen" id="end-dark">
+  <div class="end-title" style="color:var(--red);">☠ TULI JA TUHKA</div>
+  <div class="end-sub" style="color:var(--red);">TUMMA LOPPU</div>
+  <div class="end-body" id="db"></div>
+  <div class="end-epi" id="de"></div>
+  <div class="end-cr" style="color:var(--red);">HackOS-sarja päättyy.</div>
+  <button class="rbtn" onclick="location.reload()">↺ PELAA ALUSTA</button>
+</div>
+<div class="end-screen" id="end-neutral">
+  <div class="end-title" style="color:#999;">◈ VARJO</div>
+  <div class="end-sub" style="color:#999;">NEUTRAALI LOPPU</div>
+  <div class="end-body" id="nnb"></div>
+  <div class="end-epi" id="nne"></div>
+  <div class="end-cr" style="color:#999;">HackOS-sarja päättyy. Varjot elävät ikuisesti.</div>
+  <button class="rbtn" onclick="location.reload()">↺ PELAA ALUSTA</button>
+</div>
+<div class="end-screen" id="end-caught">
+  <div class="end-title" style="color:var(--red);">✗ AIKA LOPPUI</div>
+  <div class="end-body">Nova Corpin joukot löysivät sinut.<br>35 minuuttia ei riittänyt.</div>
+  <div class="end-epi" style="color:#555;">Vihje: Suorita vaiheet järjestyksessä. Aloita burn evidence.</div>
+  <button class="rbtn" onclick="location.reload()">↺ YRITÄ UUDELLEEN</button>
+</div>
+<script>
+const G={wins:[],nextZ:10,nextId:0,dragging:null,resizing:null,dragOff:{x:0,y:0},phase:1,timer:2100,timerInterval:null,gameEnded:false,choice:null,filesRead:new Set(),allyContacted:new Set(),decrypted:false,tasks:{readFiles:false,checkLogs:false,contactShadow:false,burnEvidence:false,contactAllAllies:false,analyzeRoute:false,decryptFinalFile:false,makeChoice:false,confirmChoice:false,finalHack:false,selfDestruct:false,escape:false}};
+
+const FILES={
+'briefing.txt':{label:'📄 briefing.txt',tag:'cls',new:true,content:`OPERAATIO PALJASTUS — HÄTÄTILA\n${'═'.repeat(36)}\nLuokitus: MUSTA // Päivätty: Tänä yönä\n\nOperatiivi,\n\nNova Corp on kaatunut — mutta ei ennen kuin\nheidän forensiikkaosastonsa sai nimesi.\nKaikki neljä operaatiota johtivat tähän.\n\nNova Corpin turvallisuusjohtaja Reeves on\nlähettänyt 40 miehen erikoisjoukon.\nETA: 35 minuuttia.\n\nNELJÄ VAIHETTA:\n\n  VAIHE 1 — LÖYDÖS\n    Lue tiedostot, ymmärrä tilanne.\n    Ota yhteys SHADOW:iin.\n\n  VAIHE 2 — VALMISTAUTUMINEN\n    Polta todisteet: burn evidence\n    Ota yhteys KAIKKIIN liittolaisiin (4/4)\n    Lue pakoreittien analyysi\n    Pura salattu viesti: decrypt final\n\n  VAIHE 3 — PÄÄTÖS\n    Kolme tietä. Valitse yksi.\n    Vahvista valintasi.\n\n  VAIHE 4 — PAKO\n    remotewipe reeves\n    selfdestruct\n    escape\n\nKaikki aiemmat operaatiot ovat valmistaneet\nsinua tähän hetkeen.\n\n— Operaatiokeskus, SHADOW`},
+'intrusion_log.txt':{label:'📄 intrusion_log.txt',tag:'cls',new:true,content:`TUNKEUTUMISLOKI — TÄNÄ YÖNÄ\n${'═'.repeat(30)}\n\n23:01 — Nova Corp Security Division aktivoitu\n23:04 — Kohteen IP selvitetty (sinun IP:si)\n23:07 — Kasvojen tunnistus: 94% varmuus\n23:09 — Osoite selvitetty: [POISTETTU]\n23:11 — Erikoisjoukko lähetetty\n23:14 — ETA: 35 minuuttia\n\nTUNNISTAMINEN TAPAHTUI NÄIN:\n  VAULT-7734 julkaisu jätti metadatajäljen.\n  Nova Corp forensiikka purki sen 6 tunnissa.\n  Sinun nimesi on nyt heidän listoillaan.\n\nVASTATOIMET KÄYNNISSÄ:\n  ● Pankkitilit:        JÄÄDYTETTY\n  ● Puhelin:           SEURANNASSA\n  ● Verkkoidentiteetti: PALJASTUNUT\n  ● Passi:             LIPPUTETTU\n\nTURVALLISUUSJOHTAJA REEVES:\n  "Löytäkää hänet. Ennen aamua."\n\n[LOKI PÄÄTTYY]`},
+'operation_history.txt':{label:'📄 operation_history.txt',tag:'per',new:false,content:`OPERAATIOHISTORIA\n${'═'.repeat(20)}\n\nOSA 1: NOVA CORP\n  Kohde: Nova Corp palvelin 192.168.1.42\n  Tulos: Project PHANTOM paljastettu ✓\n  Vaikutus: 2.4B€ laiton operaatio pysäytetty\n\nOSA 2: GHOST PROTOCOL\n  Kohde: GHOST-hakkeri 185.220.101.45\n  Tulos: COUNTERHACK onnistui ✓\n  Vaikutus: Vihollisaktiivisuus loppui\n\nOSA 3: KAKSOISAGENTTI\n  Kohde: Viktor Chain — petti 6kk ajan\n  Tulos: Tunnistettu ja pidätetty ✓\n  Vaikutus: Lena Voss vapautettiin\n\nOSA 4: SYVÄ VERKKO\n  Kohde: VAULT-7734, Nova Corp arkisto\n  Tulos: Murrettu, julkaistu ✓\n  Vaikutus: Maailma tietää nyt\n  Sivuvaikutus: Sinä paljastuit\n\nOSA 5: PALJASTUS\n  Kohde: Oma selviytyminen\n  Tulos: KESKEN...\n\nYHTEENSÄ:\n  4 operaatiota suoritettu\n  0 kuolonuhreja\n  1 maailma muutettu\n  1 operatiivi vaarassa`},
+'ally_profiles.txt':{label:'📄 ally_profiles.txt',tag:'sec',new:false,content:`LIITTOLAISPROFIILIT\n${'═'.repeat(22)}\n\nSHADOW\n  Rooli: Kenttäkontakti ja koordinaattori\n  Historia: Tunnettu osa 1:stä lähtien\n  Luotettavuus: ABSOLUUTTINEN\n  Salaisuus: Hänellä on nimi. Pura viesti.\n\nR3D_QUEEN\n  Rooli: Hakkeri, syväverkko\n  Historia: Osa 4 alkaen\n  Luotettavuus: KORKEA\n  Tarjoaa: Uusi identiteetti + finalstrike-tieto\n\nLENA VOSS\n  Rooli: Ex-agentti, Pohjoinen-reitti\n  Historia: Osa 3 — syytettynä, vapautettuna\n  Luotettavuus: KORKEA — olet velkaa hänelle\n  Tarjoaa: Laiva, uusi identiteetti\n\nZ3R0\n  Rooli: Tietokauppias, syväverkko\n  Historia: Osa 4 alkaen\n  Luotettavuus: VAIHTELEVA — nyt lojaali\n  Tarjoaa: remotewipe reeves -pääsy (ilmainen!)`},
+'routes_analysis.txt':{label:'📄 routes_analysis.txt',tag:'sec',new:false,content:`PAKOREITTIANALYYSI — SHADOW\n${'═'.repeat(30)}\n\nREITTI A: POHJOINEN ⭐ SUOSITELTU\n  Kontakti: Lena Voss\n  Kulkuneuvo: Yksityinen laiva (Norja)\n  Aika rajalle: 4 tuntia\n  Riski: MATALA\n  Vaatii: Ei erityistä\n  Tulos: Vapaus, uusi identiteetti, uusi elämä\n\nREITTI B: VASTAISKU ⚠ VAARALLINEN\n  Toiminta: Isku Nova Corpin jäljellä olevaan infraan\n  Komento: finalstrike (terminaalissa)\n  Riski: ERITTÄIN KORKEA — sinut voidaan jäljittää\n  Vaatii: Rohkeus, nopeus\n  Tulos: Täydellinen tuho tai oma pidätys\n  Huom: Yhdistettävissä muihin reitteihin\n\nREITTI C: KATOAMINEN ◈ PITKÄN TÄHTÄIMEN\n  Toiminta: Uusi identiteetti, R3D:n kautta\n  Riski: KOHTALAINEN\n  Vaatii: Luopuminen kaikesta vanhasta\n  Tulos: Täydellinen anonymiteetti, legenda\n\nSHADOW:in suositus: Reitti A.\nMutta sinun elämäsi, sinun päätöksesi.`},
+'nova_corp_fall.txt':{label:'📄 nova_corp_fall.txt',tag:'cls',new:false,content:`NOVA CORP — KAATUMINEN\n${'═'.repeat(24)}\n\nNova Corp Oy: INSOLVENSSISSA\n\nPIDÄTETYT:\n  ● Director Walsh     — 23 syytettä\n  ● Viktor Chain/Kjell — 18 syytettä\n  ● CFO Martinez       — 11 syytettä\n  ● 14 muuta johtajaa  — tutkinnassa\n\nPROJEKT PHANTOM:\n  Budjetti: 2.4 miljardia euroa\n  Kohteet: 7 maata, 4.2 miljoonaa ihmistä\n  Tila: PYSÄYTETTY\n\nVAARA EI OLE OHI:\n  Reeves (turvallisuusjohtaja) on vapaalla.\n  Hänellä on varmuuskopio USB-tikulla.\n  Jos se jää — Nova Corp voi alkaa uudelleen.\n  Komento: remotewipe reeves\n  Lähde: Z3R0 (luotettava)`},
+'final_message.enc':{label:'🔐 final_message.enc',tag:'cls',new:true,locked:true,content:`[SALATTU TIEDOSTO]\n\nTämä tiedosto sisältää SHADOW:in\nviimeisen viestin sinulle.\n\nEhtojen täytyttävä ennen purkua:\n  ✗ Lue kaikki tiedostot (6/6)\n  ✗ Ota yhteys kaikkiin liittolaisiin (4/4)\n\nSitten terminaalissa: decrypt final`},
+'final_message_decrypted.txt':{label:'📄 [PURETTU] final_message.txt',tag:'per',new:false,hidden:true,content:`SHADOW:in viimeinen viesti\n${'═'.repeat(28)}\n\nOperatiivi,\n\nEn ole koskaan kertonut nimeäni.\nSe oli tarkoituksellista — suojasin sinua.\n\nMutta nyt kerron: nimeni on Mira.\nOlin Nova Corpin lakimies 8 vuotta sitten.\nNäin mitä he tekivät. En voinut vaieta.\nMutta yksin en pystynyt muuttamaan mitään.\n\nVuosi sitten rekrytoin sinut.\nEn sattumanvaraisesti — tiesin kuka olit.\nTiesin että sinulla oli rohkeutta tehdä\nmitä minä en yksin koskaan pystyisi.\n\nOsa 1: minun suunnitelmani.\nOsa 2: minun koordinointini.\nOsa 3: minun vihjeeni Viktorista.\nOsa 4: minun yhteydet Z3R0:aan.\n\nSinä teit ne mahdollisiksi.\n\nNyt sinun täytyy pelastaa itsesi.\nMutta tiedä tämä:\nMitä ikinä valitset — pohjoinen, tuli tai varjo —\nolet jo voittanut. Kauan sitten.\n\nKiitos. Oikeasti.\n\n— Mira\n  (SHADOW)`}
+};
+
+const ALLIES={
+shadow:{name:'SHADOW',sub:'Kenttäkontakti',online:true,color:'#00ddff',msgs:[],stage:0,
+  quick:['Kuinka paljon aikaa?','Mitä ensin?','Pakoreitti?','Kerro Mirasta'],
+  script:['Operatiivi. Kuuntele — meillä on 35 minuuttia.','Nova Corp forensiikka jäljitti sinut VAULT-julkaisusta.','Olen pahoillani. Tiesin tämän riskin. En kertonut sinulle.','Mutta sinulla on kaikki mitä tarvitset selvitäksesi.','Neljä vaihetta: Löydös, Valmistautuminen, Päätös, Pako.','Aloita: lue briefing.txt ja intrusion_log.txt.','Sitten: burn evidence terminaalissa. Lisää aikaa.','Ota yhteys KAIKKIIN liittolaisiin — heillä on tärkeää.','Lue routes_analysis.txt. Kolme tietä odottaa.','Kun olet valmis: decrypt final. Viimeinen asia.','Luotan sinuun. Teit mahdottoman neljä kertaa.','Tee se vielä kerran.']},
+lena:{name:'LENA VOSS',sub:'Ex-agentti — Laiva',online:true,color:'#cc44ff',msgs:[],stage:0,
+  quick:['Kerro laivasta','Uusi identiteetti?','Oletko turvassa?','Pohjoinen reitti?'],
+  script:['Operatiivi. Olen satamassa. Laiva on valmiina.','Paljastit Viktorin. Pelastit minut syytöksiltä. Olen velkaa.','Laiva on rekisteröity Norjaan. Täysin puhdas.','Uusi identiteetti: passi, tilit, asunto — kaikki valmiina.','Sinun nimesi on uusi. Sinun menneisyytesi on siisti.','Mutta tule pian. Nova Corpilla on kontakteja rajoilla.','Muista: burn evidence ensin. Ei jälkiä.','Kun olet valmis: escape noble terminaalissa.','Odotan. Niin kauan kuin tarvitaan.']},
+red:{name:'R3D_QUEEN',sub:'Hakkeri, syväverkko',online:true,color:'#ff4488',msgs:[],stage:0,
+  quick:['Identiteetti valmis?','Finalstrike?','Nova Corp status?','Mitä nyt?'],
+  script:['Kuulin. Syväverkossa puhutaan sinusta jo.','Tein sinulle uuden identiteetin varmuuden vuoksi.','Mutta ensin — haluan kertoa jotain tärkeää.','Nova Corpin pääpalvelin on vielä osittain toiminnassa.','Varmuuskopiot elävät. He voivat aloittaa uudelleen.','Komento: finalstrike — tuhoaa palvelimen lopullisesti.','Riski: sinut voidaan jäljittää. Mutta vaikutus on pysyvä.','Se on sinun valintasi. Tuen kumman tahansa.','Mitä ikinä valitset — teit maailmasta paremman paikan.']},
+z3r0:{name:'Z3R0',sub:'Tietokauppias',online:true,color:'#ffaa00',msgs:[],stage:0,
+  quick:['Mitä tiedät?','Remotewipe?','Syväverkko status?','Viimeinen kauppa?'],
+  script:['Operatiivi. Tällä kertaa ei ole kauppaa.','Syväverkko puhuu sinusta. Legenda jo eläessäsi.','Minulla on viimeinen lahja sinulle — ilmaiseksi.','Reevesin toimistossa on USB-tikku. Nova Corp varmuuskopio.','Jos se jää — he rakentavat kaiken uudelleen.','Minulla on etäpääsy. Komento: remotewipe reeves','Se tyhjentää USB:n pysyvästi. Ilman jälkiä.','Käytä se. Sitten pakene. Nopeas­ti.','Hyvää matkaa, operatiivi. Ansaitsit tämän.']}
+};
+
+const MISSIONS=[
+{id:'m1',phase:1,title:'Ymmärrä tilanne',steps:[{t:'Avaa Tiedostot',d:()=>G.filesRead.size>0},{t:'Lue briefing.txt',d:()=>G.filesRead.has('briefing.txt')},{t:'Lue intrusion_log.txt',d:()=>G.filesRead.has('intrusion_log.txt')},{t:'Lue operation_history.txt',d:()=>G.filesRead.has('operation_history.txt')}]},
+{id:'m2',phase:1,title:'SHADOW:in ohjeet',steps:[{t:'Avaa Liittolaiset',d:()=>G.allyContacted.has('shadow')},{t:'Lue SHADOW:in viestit (6+)',d:()=>ALLIES.shadow.stage>=6}]},
+{id:'m3',phase:2,title:'Valmistaudu pakoon',steps:[{t:'Suorita: burn evidence',d:()=>G.tasks.burnEvidence},{t:'Ota yhteys Lena Vossiin',d:()=>G.allyContacted.has('lena')},{t:'Ota yhteys R3D_QUEENiin',d:()=>G.allyContacted.has('red')},{t:'Ota yhteys Z3R0:aan',d:()=>G.allyContacted.has('z3r0')},{t:'Lue routes_analysis.txt',d:()=>G.filesRead.has('routes_analysis.txt')}]},
+{id:'m4',phase:2,title:'Pura salattu viesti',steps:[{t:'Lue nova_corp_fall.txt',d:()=>G.filesRead.has('nova_corp_fall.txt')},{t:'Kaikki liittolaiset tavoitettu',d:()=>G.allyContacted.size>=4},{t:'Suorita: decrypt final',d:()=>G.decrypted},{t:'Lue final_message_decrypted.txt',d:()=>G.filesRead.has('final_message_decrypted.txt')}]},
+{id:'m5',phase:3,title:'Moraalinen valinta',steps:[{t:'Avaa Valinta-ikkuna',d:()=>G.tasks.makeChoice},{t:'Vahvista valinta',d:()=>G.tasks.confirmChoice}]},
+{id:'m6',phase:4,title:'Loppuoperaatio',steps:[{t:'remotewipe reeves',d:()=>G.tasks.finalHack},{t:'selfdestruct',d:()=>G.tasks.selfDestruct},{t:'escape [reitti]',d:()=>G.tasks.escape}]}
+];
+
+// ─── INTRO ───
+async function runIntro(){
+  const cv=document.getElementById('intro-canvas'),ctx=cv.getContext('2d');
+  cv.width=window.innerWidth;cv.height=window.innerHeight;
+  const pts=Array.from({length:150},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,sp:.4+Math.random()*1.2,ch:String.fromCharCode(0x30A0+Math.floor(Math.random()*96)),op:Math.random()*.25,sz:10+Math.floor(Math.random()*6)}));
+  let run=true;
+  (function anim(){if(!run)return;ctx.fillStyle='rgba(0,0,0,.07)';ctx.fillRect(0,0,cv.width,cv.height);
+  pts.forEach(p=>{ctx.fillStyle=`rgba(255,255,255,${p.op})`;ctx.font=`${p.sz}px Fira Code`;ctx.fillText(p.ch,p.x,p.y);p.y+=p.sp;if(p.y>cv.height){p.y=-20;p.x=Math.random()*cv.width;}if(Math.random()<.015)p.ch=String.fromCharCode(0x30A0+Math.floor(Math.random()*96));});
+  requestAnimationFrame(anim);})();
+  const bar=document.getElementById('intro-bar'),st=Date.now(),tot=11000;
+  const bi=setInterval(()=>bar.style.width=Math.min(100,(Date.now()-st)/tot*100)+'%',50);
+  await sleep(900);fi('intro-chapter');await sleep(1300);fi('intro-title');await sleep(1500);fi('intro-sub');await sleep(1300);fi('intro-recap');await sleep(6000);
+  clearInterval(bi);run=false;bar.style.width='100%';await sleep(200);
+  const intro=document.getElementById('intro');intro.style.transition='opacity 1.2s';intro.style.opacity='0';await sleep(1200);intro.style.display='none';startGame();
+}
+function fi(id){const e=document.getElementById(id);if(e)e.style.opacity='1';}
+window.skipIntro=function(){document.getElementById('intro').style.display='none';startGame();};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')skipIntro();});
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+
+// ─── GAME ───
+function startGame(){
+  initDesktop();startTimer();
+  setTimeout(()=>showPhase(1),600);
+  setTimeout(()=>showN('VAROITUS','⚠ 35 minuuttia. Aloita terminaalista tai tiedostoista.','danger'),1000);
+  setTimeout(()=>showN('SHADOW','Avaa Liittolaiset. Kuuntele ohjeet.','info'),3000);
+  setTimeout(()=>showN('LENA VOSS','Olen satamassa. Odota viestiä.','ally'),5500);
+  setTimeout(()=>showN('Z3R0','Syväverkko tietää. Olet jo legenda.','ally'),8000);
+  setTimeout(()=>showN('R3D_QUEEN','Uusi identiteetti valmiina. Ota yhteys.','ally'),11000);
+}
+
+function showPhase(n){
+  G.phase=n;
+  document.getElementById('phase-ind').textContent='VAIHE '+n+'/4';
+  const ph=document.getElementById('phase-banner');
+  const data=[null,{cls:'p1',txt:'VAIHE 1: LÖYDÖS — Ymmärrä tilanteesi'},{cls:'p2',txt:'VAIHE 2: VALMISTAUTUMINEN — Polta, ota yhteys, pura'},{cls:'p3',txt:'VAIHE 3: PÄÄTÖS — Kolme tietä'},{cls:'p4',txt:'VAIHE 4: PAKO — Viimeiset toimenpiteet'}];
+  const pd=data[n];ph.className='phase-banner on '+pd.cls;ph.textContent=pd.txt;
+  setTimeout(()=>ph.classList.remove('on'),5000);
+  showN('VAIHE '+n+'/4',pd.txt,'phase');updateObjs();
+}
+
+function checkPhase(){
+  if(G.phase===1&&G.filesRead.has('briefing.txt')&&G.filesRead.has('intrusion_log.txt')&&G.allyContacted.has('shadow')&&ALLIES.shadow.stage>=4&&!G.tasks.contactShadow){
+    G.tasks.readFiles=true;G.tasks.contactShadow=true;
+    setTimeout(()=>{showPhase(2);showN('VAIHE 2','Valmistautumisvaihe alkaa!','phase');unlockIcon('moral2');},1000);
+  }
+  if(G.phase===2&&G.tasks.burnEvidence&&G.allyContacted.size>=4&&G.filesRead.has('routes_analysis.txt')&&!G.tasks.contactAllAllies){
+    G.tasks.contactAllAllies=true;G.tasks.analyzeRoute=true;
+    setTimeout(()=>{showPhase(3);showN('VAIHE 3','Tee moraalinen valinta!','phase');unlockIcon('moral');},1000);
+  }
+  if(G.phase===3&&G.tasks.confirmChoice&&G.decrypted&&!G.tasks.makeChoice){
+    G.tasks.makeChoice=true;
+    setTimeout(()=>{showPhase(4);showN('VAIHE 4','Loppuoperaatio alkaa!','phase');unlockIcon('final');},1000);
+  }
+}
+
+// ─── TIMER ───
+function startTimer(){
+  const te=document.getElementById('etimer'),tv=document.getElementById('tval');
+  te.classList.add('on');G.timerActive=true;
+  G.timerInterval=setInterval(()=>{
+    if(G.gameEnded){clearInterval(G.timerInterval);return;}
+    G.timer--;const m=Math.floor(G.timer/60),s=G.timer%60;
+    tv.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+    if(G.timer===1500)showN('VAROITUS','25 minuuttia jäljellä. Vauhtia!','danger');
+    if(G.timer===900)showN('SHADOW','15 minuuttia! Valmistaudutko?','info');
+    if(G.timer===600){showN('HÄTÄTILA','⚠ 10 minuuttia! Valinta nyt!','danger');te.classList.add('urgent');}
+    if(G.timer===300)showN('KRIITTINEN','⚠⚠ 5 MINUUTTIA!','danger');
+    if(G.timer===60)showN('VIIMEINEN','60 SEKUNTIA!','danger');
+    if(G.timer<=0){clearInterval(G.timerInterval);if(!G.gameEnded)triggerEnd('caught');}
+  },1000);
+}
+
+// ─── DESKTOP ───
+function initDesktop(){
+  const d=document.getElementById('desktop');
+  const icons=[
+    {id:'terminal',label:'Terminal',glyph:'⬛',x:20,y:46,fn:openTerminal,locked:false},
+    {id:'allies',label:'Liittolaiset',glyph:'👥',x:20,y:148,fn:openAllies,locked:false,badge:'4'},
+    {id:'files',label:'Tiedostot',glyph:'📁',x:20,y:250,fn:openFiles,locked:false,badge:'2'},
+    {id:'missions',label:'Tehtävät',glyph:'📋',x:20,y:352,fn:openMissions,locked:false},
+    {id:'map',label:'Pakoreitti',glyph:'🗺',x:20,y:454,fn:openMap,locked:false},
+    {id:'moral',label:'Valinta',glyph:'⚖',x:112,y:46,fn:openMoral,locked:true},
+    {id:'final',label:'Loppuoperaatio',glyph:'☠',x:112,y:148,fn:openFinal,locked:true},
+  ];
+  icons.forEach(ic=>{
+    const el=document.createElement('div');el.className='desktop-icon'+(ic.locked?' locked':'');el.id='icon-'+ic.id;
+    el.style.left=ic.x+'px';el.style.top=ic.y+'px';
+    el.innerHTML=`<span class="icon-glyph">${ic.glyph}</span><span class="icon-label">${ic.label}</span>`;
+    if(ic.badge)el.innerHTML+=`<div class="badge">${ic.badge}</div>`;
+    el.ondblclick=()=>{if(!el.classList.contains('locked'))ic.fn();else showN('LUKITTU','Suorita aiempi vaihe ensin.','danger');};
+    d.appendChild(el);
+  });
+  const pp=document.createElement('div');pp.id='progress-panel';
+  pp.innerHTML='<h4>⬡ OPERAATIO PALJASTUS</h4><div id="phase-prog">VAIHE 1/4 — LÖYDÖS</div><div id="obj-list"></div>';
+  d.appendChild(pp);
+  updateObjs();updateClock();setInterval(updateClock,1000);
+}
+
+function unlockIcon(id){const el=document.getElementById('icon-'+id);if(el){el.classList.remove('locked');el.classList.add('unlocked');}}
+
+const OBJDEFS=[
+  {key:'readFiles',ph:1,txt:'Lue tärkeät tiedostot'},
+  {key:'checkLogs',ph:1,txt:'Tarkista tunkeutumisloki'},
+  {key:'contactShadow',ph:1,txt:'Kuuntele SHADOW:in ohjeet'},
+  {key:'burnEvidence',ph:2,txt:'burn evidence'},
+  {key:'contactAllAllies',ph:2,txt:'Kaikki liittolaiset (4/4)'},
+  {key:'analyzeRoute',ph:2,txt:'Analysoi pakenemisreitit'},
+  {key:'decryptFinalFile',ph:2,txt:'decrypt final'},
+  {key:'makeChoice',ph:3,txt:'Moraalinen valinta'},
+  {key:'confirmChoice',ph:3,txt:'Vahvista valinta'},
+  {key:'finalHack',ph:4,txt:'remotewipe reeves'},
+  {key:'selfDestruct',ph:4,txt:'selfdestruct'},
+  {key:'escape',ph:4,txt:'Pakene'},
+];
+
+function updateObjs(){
+  const list=document.getElementById('obj-list');if(!list)return;
+  const pp=document.getElementById('phase-prog');
+  if(pp)pp.textContent='VAIHE '+G.phase+'/4 — '+['','LÖYDÖS','VALMISTAUTUMINEN','PÄÄTÖS','PAKO'][G.phase];
+  list.innerHTML='';
+  OBJDEFS.forEach(d=>{
+    const done=G.tasks[d.key],active=d.ph<=G.phase;
+    const div=document.createElement('div');div.className='obj-item';
+    div.innerHTML=`<span class="${done?'obj-check':active?'obj-pending':'obj-locked'}">${done?'✓':active?'○':'·'}</span><span class="obj-text ${done?'done':active?'active':'locked'}">${d.txt}</span>`;
+    list.appendChild(div);
+  });
+}
+function updateClock(){const n=new Date();document.getElementById('clock').textContent=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');}
+
+// ─── WINDOWS ───
+function cW(title,w,h,x,y){
+  const id=++G.nextId,z=++G.nextZ;
+  const win=document.createElement('div');win.className='window focused';win.id='w-'+id;
+  win.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z};`;
+  win.innerHTML=`<div class="titlebar" id="tb-${id}"><div class="titlebar-dots"><div class="dot dot-close" onclick="clW(${id})"></div><div class="dot dot-min" onclick="mnW(${id})"></div><div class="dot dot-max"></div></div><div class="titlebar-title">${title}</div></div><div class="win-content" id="wc-${id}"></div><div class="resize-handle" id="rh-${id}"></div>`;
+  document.getElementById('desktop').appendChild(win);
+  G.wins.push({id,title,minimized:false});fW(id);uTB();
+  document.getElementById('tb-'+id).addEventListener('mousedown',e=>{if(e.target.classList.contains('dot'))return;fW(id);G.dragging=id;G.dragOff={x:e.clientX-win.offsetLeft,y:e.clientY-win.offsetTop};e.preventDefault();});
+  document.getElementById('rh-'+id).addEventListener('mousedown',e=>{G.resizing={id,sx:e.clientX,sy:e.clientY,sw:win.offsetWidth,sh:win.offsetHeight};e.preventDefault();});
+  win.addEventListener('mousedown',()=>fW(id));return id;
+}
+document.addEventListener('mousemove',e=>{
+  if(G.dragging!==null){const w=document.getElementById('w-'+G.dragging);if(w){w.style.left=Math.max(0,Math.min(e.clientX-G.dragOff.x,window.innerWidth-w.offsetWidth))+'px';w.style.top=Math.max(0,Math.min(e.clientY-G.dragOff.y,window.innerHeight-80))+'px';}}
+  if(G.resizing){const{id,sx,sy,sw,sh}=G.resizing;const w=document.getElementById('w-'+id);if(w){w.style.width=Math.max(300,sw+e.clientX-sx)+'px';w.style.height=Math.max(200,sh+e.clientY-sy)+'px';}}
+});
+document.addEventListener('mouseup',()=>{G.dragging=null;G.resizing=null;});
+function fW(id){document.querySelectorAll('.window').forEach(w=>w.classList.remove('focused'));const w=document.getElementById('w-'+id);if(w){w.classList.add('focused');w.style.zIndex=++G.nextZ;}uTB();}
+function clW(id){const w=document.getElementById('w-'+id);if(w)w.remove();G.wins=G.wins.filter(w=>w.id!==id);uTB();}
+function mnW(id){const w=document.getElementById('w-'+id),wi=G.wins.find(w=>w.id===id);if(w&&wi){wi.minimized=!wi.minimized;w.style.display=wi.minimized?'none':'flex';uTB();}}
+function uTB(){const bar=document.getElementById('tbwins');bar.innerHTML='';G.wins.forEach(w=>{const btn=document.createElement('div');btn.className='taskbar-win'+(!w.minimized?' active':'');btn.textContent=w.title;btn.onclick=()=>mnW(w.id);bar.appendChild(btn);});}
+
+// ─── TERMINAL ───
+function openTerminal(){
+  const id=cW('TERMINAL',620,440,100,55);
+  const wc=document.getElementById('wc-'+id);
+  const out=document.createElement('div');out.className='toutput';out.id='to-'+id;
+  const ir=document.createElement('div');ir.className='tinput-row';
+  ir.innerHTML=`<span class="tprompt">operative@ghost:~$</span><input class="tinput" id="ti-${id}" autocomplete="off" spellcheck="false" placeholder="kirjoita komento...">`;
+  wc.appendChild(out);wc.appendChild(ir);
+  const inp=document.getElementById('ti-'+id);const ts={hist:[],idx:-1};
+  tp(id,'hdr','╔═══════════════════════════════════════════════════╗');
+  tp(id,'hdr','║   GHOST OS v2.4 — PALJASTUS // LAAJENNETTU       ║');
+  tp(id,'hdr','╚═══════════════════════════════════════════════════╝');
+  tp(id,'warn','⚠ HÄTÄTILA: Sijaintisi paljastunut. Aika kuluu.');
+  tp(id,'dim','Kirjoita "help" täydelliselle komentolistalle.');tp(id,'dim','');
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){const cmd=inp.value.trim();if(!cmd)return;ts.hist.unshift(cmd);ts.idx=-1;tp(id,'cmd','> '+cmd);inp.value='';hCmd(id,cmd);pC();}
+    else if(e.key==='ArrowUp'){ts.idx=Math.min(ts.idx+1,ts.hist.length-1);inp.value=ts.hist[ts.idx]||'';}
+    else if(e.key==='ArrowDown'){ts.idx=Math.max(ts.idx-1,-1);inp.value=ts.idx>=0?ts.hist[ts.idx]:'';}
+  });inp.focus();
+}
+
+function tp(id,cls,text){const out=document.getElementById('to-'+id);if(!out)return;const l=document.createElement('div');l.className='tl '+cls;l.textContent=text;out.appendChild(l);out.scrollTop=out.scrollHeight;}
+
+function hCmd(wid,full){
+  const parts=full.trim().split(/\s+/),cmd=parts[0].toLowerCase(),args=parts.slice(1);
+  switch(cmd){
+    case 'help':
+      tp(wid,'info','┌─ VAIHE 1-2 ──────────────────────────────────────┐');
+      tp(wid,'info','│ status              - täydellinen tilannekatsaus │');
+      tp(wid,'info','│ ls                  - listaa tiedostot           │');
+      tp(wid,'info','│ read [tiedosto]     - lue tiedosto               │');
+      tp(wid,'info','│ recall [1-4]        - muistuta aiemmista osista  │');
+      tp(wid,'info','│ burn evidence       - polta kaikki todisteet     │');
+      tp(wid,'info','│ decrypt final       - pura SHADOW:in viesti      │');
+      tp(wid,'info','│ allies              - listaa liittolaiset        │');
+      tp(wid,'info','├─ VAIHE 4 ────────────────────────────────────────┤');
+      tp(wid,'info','│ finalstrike         - isku Nova Corpin infraan   │');
+      tp(wid,'info','│ remotewipe reeves   - pyyhi varmuuskopio         │');
+      tp(wid,'info','│ selfdestruct        - laukaise itsestätuho       │');
+      tp(wid,'info','│ escape [noble/dark/neutral] - pakene             │');
+      tp(wid,'info','├─ INFO ───────────────────────────────────────────┤');
+      tp(wid,'info','│ whoami  timer  phase  clear                      │');
+      tp(wid,'info','└──────────────────────────────────────────────────┘');break;
+    case 'ls':
+      tp(wid,'info','=== TIEDOSTOT ===');
+      Object.entries(FILES).forEach(([k,f])=>{if(f.hidden&&!G.decrypted)return;tp(wid,f.new?'warn':'dim',(f.locked&&!G.decrypted?'🔐 ':f.new?'⚡ ':'   ')+k);});break;
+    case 'read':
+      if(!args[0]){tp(wid,'err','Käyttö: read [tiedostonimi]');break;}
+      const file=FILES[args[0]];if(!file){tp(wid,'err','Ei löydy: '+args[0]+'. Kokeile: ls');break;}
+      if(file.locked&&!G.decrypted){tp(wid,'err','[LUKITTU] Pura: decrypt final');break;}
+      tp(wid,'sep','─'.repeat(50));tp(wid,'info',args[0].toUpperCase());tp(wid,'sep','─'.repeat(50));
+      file.content.split('\n').forEach(l=>tp(wid,'dim',l));tp(wid,'sep','─'.repeat(50));
+      G.filesRead.add(args[0]);
+      if(args[0]==='intrusion_log.txt'){G.tasks.checkLogs=true;showN('LOKI','Tunkeutumisloki luettu.','info');}
+      if(args[0]==='final_message_decrypted.txt')showN('SHADOW — MIRA','Nyt tiedät kaiken. Tee päätöksesi.','ally');
+      updateObjs();checkPhase();break;
+    case 'burn':
+      if(args[0]==='evidence'){
+        if(G.tasks.burnEvidence){tp(wid,'warn','Todisteet jo poltettu.');break;}
+        tp(wid,'warn','Käynnistetään todisteiden tuhoaminen...');
+        const ms=['Poistetaan: /operative/nova_corp_files/ [2.4GB] ... OK','Poistetaan: /operative/ghost_comms/ [847MB] ... OK','Poistetaan: /operative/vault7734_dump/ [4.1GB] ... OK','Poistetaan: /operative/cipher_keys/ ... OK','Poistetaan: /operative/operation_logs/ ... OK','Ylikirjoitetaan 7-passilla (Gutmann) ... OK','Varmennus: ei jälkiä löydetty ... OK','[████████████████████████████████] VALMIS'];
+        let si=0;const iv=setInterval(()=>{if(si<ms.length){tp(wid,'dim',ms[si]);si++;}else{clearInterval(iv);tp(wid,'ok','✓ KAIKKI TODISTEET TUHOTTU PYSYVÄSTI.');tp(wid,'dim','Muut operatiivit jatkavat työtäsi.');G.tasks.burnEvidence=true;G.timer+=180;updateObjs();showN('TODISTEET','Poltettu! +3 minuuttia.','success');checkPhase();}},300);
+      }else tp(wid,'err','Käyttö: burn evidence');break;
+    case 'decrypt':
+      if(args[0]==='final'){
+        if(G.decrypted){tp(wid,'warn','Jo purettu. Lue: read final_message_decrypted.txt');break;}
+        if(G.filesRead.size<5){tp(wid,'err','Lue ensin enemmän tiedostoja ('+G.filesRead.size+'/5+).');break;}
+        if(G.allyContacted.size<4){tp(wid,'err','Ota yhteys kaikkiin liittolaisiin ('+G.allyContacted.size+'/4).');break;}
+        tp(wid,'info','Puretaan SHADOW:in viestiä...');
+        setTimeout(()=>{tp(wid,'dim','Avain löydetty: historia + kontaktit');tp(wid,'ok','✓ PURETTU — lue: read final_message_decrypted.txt');G.decrypted=true;G.tasks.decryptFinalFile=true;FILES['final_message.enc'].locked=false;showN('SHADOW — MIRA','Salaisuuteni on nyt sinun.','ally');updateObjs();checkPhase();},1800);
+      }else tp(wid,'err','Käyttö: decrypt final');break;
+    case 'remotewipe':
+      if(args[0]==='reeves'){
+        if(!G.tasks.confirmChoice){tp(wid,'err','Tee ensin moraalinen valinta.');break;}
+        if(G.tasks.finalHack){tp(wid,'warn','Remotewipe suoritettu.');break;}
+        tp(wid,'warn','Yhdistetään Reevesin toimistoon...');
+        const rms=['Etsitään: USB-ID "NOVA-BACKUP-7"...','Laite löydetty: 185.220.101.89:8844','Autentikointi Z3R0:n avaimella ... OK','Käynnistetään etätyhjennys ...','[████████████████████████████████] 100%'];
+        let ri=0;const riv=setInterval(()=>{if(ri<rms.length){tp(wid,'dim',rms[ri]);ri++;}else{clearInterval(riv);tp(wid,'ok','✓ USB TYHJENNETTY. Nova Corpin varmuuskopio POISTETTU.');G.tasks.finalHack=true;G.timer+=60;updateObjs();showN('Z3R0','He eivät rakenna enää mitään.','ally');checkPhase();}},500);
+      }else tp(wid,'err','Käyttö: remotewipe reeves');break;
+    case 'finalstrike':
+      if(!G.tasks.confirmChoice){tp(wid,'err','Tee ensin moraalinen valinta.');break;}
+      if(G.choice==='dark'){
+        tp(wid,'warn','Käynnistetään finalstrike...');
+        setTimeout(()=>{tp(wid,'ok','✓ Nova Corpin pääpalvelin TUHOTTU.');tp(wid,'dim','Varmuuskopiot poistettu. Ei paluuta.');showN('FINALSTRIKE','Nova Corp ei koskaan nouse.','success');},2000);
+      }else tp(wid,'dim','Optimoitu tumma-lopulle. Remotewipe reeves riittää muille.');break;
+    case 'selfdestruct':
+      if(!G.tasks.finalHack){tp(wid,'err','Suorita ensin: remotewipe reeves');break;}
+      if(G.tasks.selfDestruct){tp(wid,'warn','Itsestätuho jo lauaistu.');break;}
+      tp(wid,'warn','⚠⚠ ITSESTÄTUHO LAUKAISEMASSA ⚠⚠');
+      const sdms=['Poistetaan käyttöjärjestelmä...','Ylikirjoitetaan levy 35-passilla...','Tuhotaan firmware...','Lähetetään signaali SHADOW:ille...','[████████████████████████████████] VALMIS'];
+      let sdi=0;const sdiv=setInterval(()=>{if(sdi<sdms.length){tp(wid,'err',sdms[sdi]);sdi++;}else{clearInterval(sdiv);tp(wid,'ok','✓ KONE TUHOTTU. Ei jälkiä.');G.tasks.selfDestruct=true;updateObjs();showN('ITSESTÄTUHO','Kone tuhottu. Pakene NYT!','danger');checkPhase();}},400);break;
+    case 'escape':
+      if(!G.tasks.selfDestruct){tp(wid,'err','Laukaise ensin: selfdestruct');break;}
+      const route=args[0]||G.choice||'neutral';
+      tp(wid,'warn','Pakoprotokolla: '+route.toUpperCase()+'...');
+      setTimeout(()=>{tp(wid,'ok','✓ PAKOPROTOKOLLA KÄYNNISTETTY');G.tasks.escape=true;G.gameEnded=true;clearInterval(G.timerInterval);updateObjs();setTimeout(()=>triggerEnd(G.choice||'neutral'),2000);},1500);break;
+    case 'status':
+      tp(wid,'info','═══ TILANNEKATSAUS ═══');
+      tp(wid,'dim','Vaihe: '+G.phase+'/4');
+      const tm=Math.floor(G.timer/60),ts2=G.timer%60;
+      tp(wid,G.timer<300?'err':'warn','Aika: '+String(tm).padStart(2,'0')+':'+String(ts2).padStart(2,'0'));
+      tp(wid,'dim','Tiedostoja: '+G.filesRead.size+'/6');
+      tp(wid,'dim','Liittolaiset: '+G.allyContacted.size+'/4');
+      tp(wid,G.tasks.burnEvidence?'ok':'warn','Todisteet poltettu: '+(G.tasks.burnEvidence?'KYLLÄ':'EI'));
+      tp(wid,G.decrypted?'ok':'warn','Final decrypt: '+(G.decrypted?'PURETTU':'LUKITTU'));
+      tp(wid,G.choice?'ok':'warn','Valinta: '+(G.choice||'TEKEMÄTTÄ'));
+      tp(wid,G.tasks.finalHack?'ok':'warn','Remotewipe: '+(G.tasks.finalHack?'✓':'○'));
+      tp(wid,G.tasks.selfDestruct?'ok':'warn','Itsestätuho: '+(G.tasks.selfDestruct?'✓':'○'));break;
+    case 'recall':
+      const rd={'1':['Osa 1: Nova Corp 192.168.1.42 murrettu.','Project PHANTOM — $2.4B laiton operaatio — paljastettu.'],'2':['Osa 2: GHOST-hakkeri neutraloitu COUNTERHACK-operaatiolla.','Identiteetti pysyi salassa — hetkeksi.'],'3':['Osa 3: Viktor Chain paljastettiin kaksoisagentiksi.','Lena Voss vapautettiin. Oikea tuomio.'],'4':['Osa 4: VAULT-7734 murrettu syväverkossa.','847 tiedostoa julkaistu. Hinta: tämä hetki.']};
+      if(rd[args[0]]){tp(wid,'info','=== OSA '+args[0]+' ===');rd[args[0]].forEach(l=>tp(wid,'story',l));}else tp(wid,'err','Käyttö: recall [1|2|3|4]');break;
+    case 'allies':
+      tp(wid,'info','=== LIITTOLAISET ===');
+      Object.entries(ALLIES).forEach(([k,a])=>tp(wid,G.allyContacted.has(k)?'ok':'warn',(G.allyContacted.has(k)?'✓ ':'○ ')+a.name+' — '+a.sub));break;
+    case 'whoami':
+      tp(wid,'info','═══ HAHMOTIEDOT ═══');tp(wid,'dim','Rooli: Operatiivi (tuntematon)');tp(wid,'dim','Operaatiot: 4/4');tp(wid,'dim','Status: PALJASTUNUT');break;
+    case 'timer':
+      const tmt=Math.floor(G.timer/60),tst=G.timer%60;tp(wid,G.timer<300?'err':'warn','Jäljellä: '+String(tmt).padStart(2,'0')+':'+String(tst).padStart(2,'0'));break;
+    case 'phase':
+      tp(wid,'info','Vaihe: '+G.phase+'/4');['Löydös','Valmistautuminen','Päätös','Pako'].forEach((p,i)=>tp(wid,G.phase>i+1?'ok':G.phase===i+1?'warn':'dim',(G.phase>i+1?'✓':G.phase===i+1?'→':'○')+' '+(i+1)+': '+p));break;
+    case 'clear':document.getElementById('to-'+wid).innerHTML='';break;
+    default:tp(wid,'err','Komentoa ei löydy: '+cmd+'. Kirjoita "help".');
+  }
+}
+
+// ─── FILES ───
+function openFiles(){
+  const id=cW('TIEDOSTOT',580,450,170,55);
+  const wc=document.getElementById('wc-'+id);
+  const layout=document.createElement('div');layout.className='ftree-layout';
+  const sb=document.createElement('div');sb.className='ftree-sidebar';sb.innerHTML='<h4>TIEDOSTOT</h4>';
+  const ca=document.createElement('div');ca.className='fcontent';ca.id='fca-'+id;
+  ca.innerHTML='<p style="color:#555;margin-top:20px;">Valitse tiedosto vasemmalta.</p>';
+  layout.appendChild(sb);layout.appendChild(ca);wc.appendChild(layout);
+  Object.entries(FILES).forEach(([key,f])=>{
+    if(f.hidden&&!G.decrypted)return;
+    const item=document.createElement('div');item.className='ftree-item'+(f.new?' new-f':'')+(f.locked&&!G.decrypted?' locked-f':'');
+    item.textContent=(f.locked&&!G.decrypted?'🔐 ':'')+(f.new?'⚡ ':'')+f.label;
+    item.id='fi-'+key+'-'+id;
+    item.onclick=()=>{
+      if(f.locked&&!G.decrypted){showN('LUKITTU','decrypt final ensin','danger');return;}
+      document.querySelectorAll('.ftree-item').forEach(i=>i.classList.remove('sel'));item.classList.add('sel');item.classList.remove('new-f');
+      renderFile(id,key,f);G.filesRead.add(key);
+      if(key==='intrusion_log.txt')G.tasks.checkLogs=true;
+      if(key==='final_message_decrypted.txt')showN('SHADOW — MIRA','Tiedät nyt kaiken.','ally');
+      updateObjs();checkPhase();
+    };
+    sb.appendChild(item);
+  });
+}
+
+function renderFile(wid,key,f){
+  const ca=document.getElementById('fca-'+wid);if(!ca)return;
+  const tc={cls:'var(--red)',sec:'var(--green)',per:'var(--cyan)'};const c=tc[f.tag]||'#aaa';
+  ca.innerHTML=`<h2>${key}</h2><div class="ftag ${f.tag}" style="color:${c};border-color:${c};">${f.tag.toUpperCase()}</div>\n${f.content}`;
+}
+
+// ─── ALLIES CHAT ───
+function openAllies(){
+  const id=cW('LIITTOLAISET',580,470,150,50);
+  const wc=document.getElementById('wc-'+id);
+  const layout=document.createElement('div');layout.className='chat-layout';
+  const sb=document.createElement('div');sb.className='chat-sb';sb.innerHTML='<h4>KONTAKTIT</h4>';
+  const cm=document.createElement('div');cm.className='chat-main';
+  const hdr=document.createElement('div');hdr.className='chat-hdr';hdr.innerHTML='<span id="ahn-'+id+'">SHADOW</span><span style="color:var(--green)">● ONLINE</span>';
+  const msgs=document.createElement('div');msgs.className='chat-msgs';msgs.id='cm-'+id;
+  const qr=document.createElement('div');qr.className='chat-quick';qr.id='cq-'+id;
+  const ir=document.createElement('div');ir.className='chat-inp-row';
+  ir.innerHTML=`<input class="cinput" id="ci-${id}" placeholder="kirjoita tai käytä pikavastausta..." autocomplete="off"><button class="csend" onclick="sendChat(${id})">→</button>`;
+  cm.appendChild(hdr);cm.appendChild(msgs);cm.appendChild(qr);cm.appendChild(ir);
+  layout.appendChild(sb);layout.appendChild(cm);wc.appendChild(layout);
+  Object.entries(ALLIES).forEach(([key,a])=>{
+    const item=document.createElement('div');item.className='chat-ct'+(key==='shadow'?' sel':'');item.id='cc-'+key+'-'+id;
+    item.innerHTML=`<div class="cc-name"><span class="cc-dot on"></span>${a.name}</div><div class="cc-sub">${a.sub}</div>`;
+    if(a.msgs.length===0)item.innerHTML+=`<div class="cc-unread">!</div>`;
+    item.onclick=()=>switchAlly(key,id);sb.appendChild(item);
+  });
+  switchAlly('shadow',id);
+  document.getElementById('ci-'+id).addEventListener('keydown',e=>{if(e.key==='Enter')sendChat(id);});
+}
+
+function switchAlly(key,wid){
+  const G_ally=key;window._curAlly=key;
+  document.querySelectorAll(`[id^="cc-"][id$="-${wid}"]`).forEach(e=>e.classList.remove('sel'));
+  const si=document.getElementById('cc-'+key+'-'+wid);if(si){si.classList.add('sel');const u=si.querySelector('.cc-unread');if(u)u.remove();}
+  G.allyContacted.add(key);
+  const a=ALLIES[key],hn=document.getElementById('ahn-'+wid);if(hn)hn.textContent=a.name;
+  const c=document.getElementById('cm-'+wid);if(!c)return;
+  c.innerHTML='';addSys(c,'Yhteys '+a.name+':iin muodostettu.');
+  if(a.msgs.length===0)autoAlly(key,wid,c);else a.msgs.forEach(m=>addCMsg(c,m));
+  renderQuick(key,wid);updateObjs();checkPhase();
+}
+
+function renderQuick(key,wid){
+  const qc=document.getElementById('cq-'+wid);if(!qc)return;qc.innerHTML='';
+  (ALLIES[key].quick||[]).forEach(q=>{const b=document.createElement('button');b.className='qbtn';b.textContent=q;b.onclick=()=>{const ci=document.getElementById('ci-'+wid);if(ci){ci.value=q;sendChat(wid);}};qc.appendChild(b);});
+}
+
+async function autoAlly(key,wid,c){
+  const a=ALLIES[key];if(a.stage>=a.script.length)return;
+  await sleep(600+Math.random()*400);
+  const msg={type:'them',nick:a.name,text:a.script[a.stage],color:a.color};
+  a.msgs.push(msg);addCMsg(c,msg);a.stage++;
+  if(a.stage<Math.min(4,a.script.length))setTimeout(()=>autoAlly(key,wid,c),1400+Math.random()*600);
+}
+
+window.sendChat=function(wid){
+  const inp=document.getElementById('ci-'+wid);if(!inp)return;
+  const text=inp.value.trim();if(!text)return;inp.value='';
+  const key=window._curAlly||'shadow';const a=ALLIES[key];
+  const c=document.getElementById('cm-'+wid);
+  addCMsg(c,{type:'you',nick:'SINÄ',text});pC();
+  setTimeout(async()=>{
+    const t=text.toLowerCase();let reply=null;
+    if(key==='shadow'){
+      if(t.includes('aika'))reply='35 minuuttia — nyt ehkä vähemmän. Toimi.';
+      else if(t.includes('ensin')||t.includes('aloita'))reply='Lue tiedostot: briefing.txt ja intrusion_log.txt. Sitten burn evidence.';
+      else if(t.includes('burn')||t.includes('polt'))reply='Terminaalissa: burn evidence. Tuhoaa kaiken. Lisää aikaa.';
+      else if(t.includes('decrypt')||t.includes('viesti')||t.includes('mira'))reply='Kun olet lukenut tarpeeksi ja tavoittanut kaikki: decrypt final. Sitten tiedät kaiken.';
+      else if(t.includes('reitti')||t.includes('pakene'))reply='Lue routes_analysis.txt. Kolme tietä analysoitu.';
+      else if(t.includes('kiitos'))reply='Ei kiitoksia. Tee työ loppuun.';
+      else{await sleep(200);autoAlly(key,wid,c);return;}
+    }else if(key==='lena'){
+      if(t.includes('laiva')||t.includes('pohj'))reply='Laiva on Norjan lipun alla. Täysin puhdas historia. Kukaan ei osaa katsoa sieltä.';
+      else if(t.includes('viktor'))reply='Viktor on vankilassa. Ansaitusti. Se johtui sinusta. Muista se aina.';
+      else if(t.includes('identit'))reply='Uusi nimi, passi, tilit — kaikki valmiina satamassa. Sinulla on uusi elämä odottamassa.';
+      else if(t.includes('turvas'))reply='Olen hyvin. Olen odottanut tätä osa 3:sta lähtien.';
+      else{await sleep(200);autoAlly(key,wid,c);return;}
+    }else if(key==='red'){
+      if(t.includes('identit'))reply='Valmis. "Aleksi Mäkinen", suomalainen kehittäjä. Puhdas tausta, toimivat dokumentit.';
+      else if(t.includes('finalstrike')||t.includes('vast'))reply='Finalstrike-komento terminaalissa. Korkea riski — mutta pysyvä vaikutus. Sinun päätöksesi.';
+      else if(t.includes('nova'))reply='Nova Corp hajoaa oikeudessa. Walsh tunnustaa. Se on jo mennyt — sinä vain nopeutit sitä.';
+      else{await sleep(200);autoAlly(key,wid,c);return;}
+    }else if(key==='z3r0'){
+      if(t.includes('remotewipe')||t.includes('reeves'))reply='Pääsy on annettu sinulle. Komento: remotewipe reeves. Pyyhkii USB:n. Ilmainen.';
+      else if(t.includes('varmuus')||t.includes('backup'))reply='USB-tikku Reevesin toimistossa. Jos se jää — he voivat aloittaa uudelleen. Poista se.';
+      else if(t.includes('kauppa'))reply='Ei kauppaa tällä kertaa. Jotkut asiat ovat rahaa tärkeämpiä.';
+      else if(t.includes('legenda')||t.includes('tarina'))reply='Syväverkossa kerrotaan jo tarinaasi. Neljä operaatiota. Yksi henkilö. Legenda.';
+      else{await sleep(200);autoAlly(key,wid,c);return;}
+    }
+    if(reply)addCMsg(c,{type:'them',nick:a.name,text:reply,color:a.color});
+  },700+Math.random()*400);
+};
+
+function addCMsg(c,m){
+  const d=document.createElement('div');
+  if(m.type==='them'){d.className='cmsg them';d.innerHTML=`<div class="cnick" style="color:${m.color||'#aaa'}">${m.nick}</div><div class="cbub">${m.text}</div>`;}
+  else{d.className='cmsg you';d.innerHTML=`<div class="cnick">${m.nick}</div><div class="cbub">${m.text}</div>`;}
+  c.appendChild(d);c.scrollTop=c.scrollHeight;
+}
+function addSys(c,t){const d=document.createElement('div');d.className='cmsg sys';d.textContent='— '+t+' —';c.appendChild(d);c.scrollTop=c.scrollHeight;}
+
+// ─── MISSIONS ───
+function openMissions(){
+  const id=cW('TEHTÄVÄT',580,460,190,60);
+  const wc=document.getElementById('wc-'+id);
+  const layout=document.createElement('div');layout.className='mb-layout';
+  const list=document.createElement('div');list.className='mb-list';list.innerHTML='<h4>TEHTÄVÄT</h4>';
+  const det=document.createElement('div');det.className='mb-detail';det.id='mbd-'+id;det.innerHTML='<p style="color:#555;">Valitse tehtävä vasemmalta.</p>';
+  layout.appendChild(list);layout.appendChild(det);wc.appendChild(layout);
+  MISSIONS.forEach(m=>{
+    const locked=m.phase>G.phase+1,done=m.steps.every(s=>s.d());
+    const item=document.createElement('div');item.className='mb-item'+(done?' done':locked?' locked-m':' active');
+    item.innerHTML=`<div class="mbt">${m.title}</div><div class="mbp">${done?'✓ VALMIS':locked?'🔒 LUKITTU':'▶ AKTIIVINEN'} — Vaihe ${m.phase}</div>`;
+    item.onclick=()=>{document.querySelectorAll('.mb-item').forEach(i=>i.classList.remove('sel'));item.classList.add('sel');renderMission(id,m);};
+    list.appendChild(item);
+  });
+}
+
+function renderMission(wid,m){
+  const d=document.getElementById('mbd-'+wid);if(!d)return;
+  const done=m.steps.every(s=>s.d()),locked=m.phase>G.phase+1;
+  d.innerHTML=`<h2>${m.title}</h2><p style="color:#cccccc;">${done?'Kaikki askeleet suoritettu.':locked?'Lukittu — suorita aiempi vaihe.':'Suorita alla olevat askeleet.'}</p><p style="color:#555;font-size:10px;margin-bottom:12px;">Vaihe ${m.phase}/4 — ${done?'VALMIS':locked?'LUKITTU':'AKTIIVINEN'}</p>`;
+  m.steps.forEach((step,i)=>{const dn=step.d();const el=document.createElement('div');el.className='mbstep'+(dn?' done':'');el.innerHTML=`<div class="snum">${dn?'✓':(i+1)+'.'}</div><div class="stxt">${step.t}</div>`;d.appendChild(el);});
+}
+
+// ─── MAP ───
+function openMap(){
+  const id=cW('PAKOREITTI',580,450,180,55);
+  const wc=document.getElementById('wc-'+id);
+  const hud=document.createElement('div');hud.className='map-hud';
+  hud.innerHTML=`<div class="hud-item"><span class="hud-lbl">SIJAINTI</span><span class="hud-val danger">PALJASTUNUT</span></div><div class="hud-item"><span class="hud-lbl">VIHOLLINEN</span><span class="hud-val danger">LÄHESTYY</span></div><div class="hud-item"><span class="hud-lbl">REITTI A</span><span class="hud-val safe">AUKI</span></div><div class="hud-item"><span class="hud-lbl">REITTI B</span><span class="hud-val warn">RISKI</span></div><div class="hud-item"><span class="hud-lbl">REITTI C</span><span class="hud-val safe">AUKI</span></div>`;
+  const em=document.createElement('div');em.className='emap';
+  const cv=document.createElement('canvas');cv.style.cssText='width:100%;height:100%;';
+  em.appendChild(cv);wc.appendChild(hud);wc.appendChild(em);
+  setTimeout(()=>drawMap(cv,id),100);
+}
+
+function drawMap(cv,wid){
+  const resize=()=>{cv.width=cv.parentElement.offsetWidth;cv.height=cv.parentElement.offsetHeight;render();};
+  const locs=[
+    {l:'SINÄ\n(PALJASTUNUT)',x:.5,y:.5,c:'#ff2244',r:18,pulse:true},
+    {l:'REITTI A\nPOHJOINEN\n(Lena — laiva)',x:.18,y:.12,c:'#cc44ff',r:14},
+    {l:'REITTI C\nKATOAMINEN',x:.82,y:.18,c:'#888',r:14},
+    {l:'REITTI B\nVASTAISKU\n(Nova Corp HQ)',x:.78,y:.78,c:'#ff4400',r:14},
+    {l:'SHADOW\n(Tukikohta)',x:.5,y:.28,c:'#00ddff',r:11},
+    {l:'VIHOLLINEN',x:.3,y:.82,c:'#ff0000',r:9,enemy:true},
+    {l:'VIHOLLINEN',x:.65,y:.87,c:'#ff0000',r:9,enemy:true},
+    {l:'LENA\n(Satama)',x:.1,y:.35,c:'#cc44ff',r:9},
+    {l:'Z3R0\n(Syväverkko)',x:.88,y:.42,c:'#ffaa00',r:9},
+  ];
+  const routes=[{f:0,t:1,c:'rgba(204,68,255,.55)',lb:'A — POHJOINEN'},{f:0,t:2,c:'rgba(136,136,136,.4)',lb:'C — KATOAMINEN'},{f:0,t:3,c:'rgba(255,68,0,.4)',lb:'B — VASTAISKU'},{f:0,t:4,c:'rgba(0,221,255,.25)',dash:true}];
+  let pulse=0;
+  const anim=setInterval(()=>{if(!document.getElementById('w-'+wid)){clearInterval(anim);return;}pulse=(pulse+.04)%(Math.PI*2);render();},50);
+  function render(){
+    const W=cv.width,H=cv.height,ctx=cv.getContext('2d');
+    ctx.clearRect(0,0,W,H);ctx.fillStyle='#080808';ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(255,255,255,.03)';ctx.lineWidth=1;
+    for(let x=0;x<W;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for(let y=0;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+    [[.05,.05,.2,.18],[.38,.05,.24,.16],[.68,.05,.28,.22],[.05,.6,.18,.3],[.55,.5,.2,.22]].forEach(([x,y,w,h])=>{ctx.fillStyle='rgba(255,255,255,.02)';ctx.fillRect(x*W,y*H,w*W,h*H);ctx.strokeStyle='rgba(255,255,255,.04)';ctx.strokeRect(x*W,y*H,w*W,h*H);});
+    routes.forEach(r=>{
+      const a=locs[r.f],b=locs[r.t];ctx.beginPath();ctx.strokeStyle=r.c;ctx.lineWidth=r.dash?1:2;
+      if(r.dash)ctx.setLineDash([5,5]);else ctx.setLineDash([]);
+      ctx.moveTo(a.x*W,a.y*H);ctx.lineTo(b.x*W,b.y*H);ctx.stroke();ctx.setLineDash([]);
+      if(r.lb){const mx=(a.x+b.x)/2*W,my=(a.y+b.y)/2*H;ctx.fillStyle=r.c;ctx.font='bold 10px Orbitron';ctx.textAlign='center';ctx.fillText(r.lb,mx,my-5);}
+    });
+    locs.forEach(loc=>{
+      const x=loc.x*W,y=loc.y*H;
+      if(loc.pulse||loc.enemy){ctx.beginPath();ctx.arc(x,y,loc.r+7+4*Math.sin(pulse),0,Math.PI*2);ctx.fillStyle=`rgba(255,34,68,${.07+.06*Math.sin(pulse)})`;ctx.fill();}
+      ctx.beginPath();ctx.arc(x,y,loc.r,0,Math.PI*2);ctx.fillStyle=loc.c+'1a';ctx.fill();ctx.strokeStyle=loc.c;ctx.lineWidth=1.5;ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle=loc.c;ctx.fill();
+      const ls=loc.l.split('\n');ctx.fillStyle=loc.c;ctx.font='10px Fira Code';ctx.textAlign='center';
+      ls.forEach((l,i)=>ctx.fillText(l,x,y+loc.r+13+i*12));
+    });
+    const tm=Math.floor(G.timer/60),ts=G.timer%60;
+    ctx.fillStyle=G.timer<300?'rgba(255,34,68,.9)':'rgba(255,170,0,.8)';ctx.font='bold 12px Orbitron';ctx.textAlign='left';
+    ctx.fillText('⏱ '+String(tm).padStart(2,'0')+':'+String(ts).padStart(2,'0'),10,22);
+    if(G.choice){ctx.fillStyle='rgba(0,255,136,.8)';ctx.font='11px Orbitron';ctx.fillText('VALITTU: '+G.choice.toUpperCase(),10,40);}
+  }
+  resize();
+}
+
+// ─── MORAL CHOICE ───
+function openMoral(){
+  if(G.phase<3){showN('EI VIELÄ','Suorita ensin vaihe 2.','danger');return;}
+  const id=cW('MORAALINEN VALINTA',560,500,200,55);
+  const wc=document.getElementById('wc-'+id);renderMoral(wc,id);
+}
+
+function renderMoral(wc,wid){
+  G.tasks.makeChoice=true;updateObjs();
+  if(G.tasks.confirmChoice){
+    wc.innerHTML=`<div class="choice-screen"><div class="choice-title">VALINTA VAHVISTETTU</div><div style="color:#888;font-size:14px;margin-top:12px;">Valitsit: <span style="color:#fff;">${G.choice.toUpperCase()}</span></div><div style="color:#555;font-size:12px;margin-top:16px;line-height:1.8;">Jäljellä:<br>1. remotewipe reeves<br>2. selfdestruct<br>3. escape [reitti]</div></div>`;
+    return;
+  }
+  const dis=!G.decrypted;
+  const cs=document.createElement('div');cs.className='choice-screen';
+  cs.innerHTML=`
+    <div class="choice-title">⚖ KOLME TIETÄ</div>
+    <div class="choice-sub">PERUUTTAMATON PÄÄTÖS</div>
+    <div class="choice-ctx">Neljä operaatiota. Yksi maailma muutettu.<br>Miten se päättyy?<br><br>${dis?'<span style="color:var(--red)">⚠ Pura ensin: decrypt final</span>':'<span style="color:#555">Luit Miran viestin. Tiedät nyt miksi.</span>'}</div>
+    <div class="choice-opts">
+      <div class="copt noble ${dis?'dis':''}" onclick="${dis?"showN('LUKITTU','decrypt final ensin','danger')":'makeChoice(\'noble\','+wid+')'}">
+        <div class="ot">✦ POHJOINEN — Vapaus</div>
+        <div class="od">Lena Vossin laivalla uuteen elämään. Uusi identiteetti, uusi kaupunki. Työ on tehty. Matala riski.</div>
+      </div>
+      <div class="copt dark ${dis?'dis':''}" onclick="${dis?"showN('LUKITTU','decrypt final ensin','danger')":'makeChoice(\'dark\','+wid+')'}">
+        <div class="ot">☠ VASTAISKU — Tuli ja tuhka</div>
+        <div class="od">Finalstrike Nova Corpin infraan + pako. Täydellinen — mutta vaarallisin. Korkea riski.</div>
+      </div>
+      <div class="copt neutral ${dis?'dis':''}" onclick="${dis?"showN('LUKITTU','decrypt final ensin','danger')":'makeChoice(\'neutral\','+wid+')'}">
+        <div class="ot">◈ KATOAMINEN — Varjo</div>
+        <div class="od">R3D:n kautta uusi identiteetti syväverkkoon. Ei enää olemassa — mutta legenda syntyy. Kohtalainen riski.</div>
+      </div>
+    </div>
+  `;
+  wc.appendChild(cs);
+}
+
+window.makeChoice=function(c,wid){
+  if(!G.decrypted){showN('EI VIELÄ','Decrypt final ensin.','danger');return;}
+  G.choice=c;
+  const wc=document.getElementById('wc-'+wid);if(!wc)return;
+  const ct={noble:'Pakenet pohjoiseen Lenan laivalla. Uusi elämä.',dark:'Viimeinen isku. Kaikki tai ei mitään.',neutral:'Katoat. Legenda syntyy.'};
+  wc.innerHTML=`<div class="choice-screen">
+    <div class="choice-title" style="color:${c==='noble'?'var(--cyan)':c==='dark'?'var(--red)':'#aaa'}">${c==='noble'?'✦ POHJOINEN':c==='dark'?'☠ VASTAISKU':'◈ KATOAMINEN'}</div>
+    <div style="color:#aaaaaa;font-size:13px;margin:16px 0 20px;line-height:1.9;max-width:400px;">${ct[c]}</div>
+    <div style="font-size:12px;color:#555;margin-bottom:20px;">Peruuttamaton. Oletko varma?</div>
+    <div style="display:flex;gap:12px;">
+      <button class="btn g" onclick="confirmChoice(${wid})">✓ VAHVISTA</button>
+      <button class="btn r" onclick="renderMoral(document.getElementById('wc-${wid}'),${wid})">← TAKAISIN</button>
+    </div>
+  </div>`;
+};
+
+window.confirmChoice=function(wid){
+  G.tasks.confirmChoice=true;updateObjs();checkPhase();
+  showN('VALINTA VAHVISTETTU','Suorita: remotewipe reeves → selfdestruct → escape','success');
+  const wc=document.getElementById('wc-'+wid);if(wc)wc.innerHTML=`<div class="choice-screen"><div class="choice-title" style="color:var(--green);">✓ VAHVISTETTU</div><div style="color:#888;font-size:13px;margin-top:16px;line-height:1.9;">Valinta: <strong style="color:#fff;">${G.choice.toUpperCase()}</strong><br><br>Seuraavat askeleet terminaalissa:<br><span style="color:var(--amber);">remotewipe reeves</span><br><span style="color:var(--amber);">selfdestruct</span><br><span style="color:var(--amber);">escape ${G.choice}</span></div></div>`;
+};
+
+// ─── FINAL OPS ───
+function openFinal(){
+  if(G.phase<4){showN('EI VIELÄ','Suorita ensin vaihe 3.','danger');return;}
+  const id=cW('LOPPUOPERAATIO',480,380,220,70);
+  const wc=document.getElementById('wc-'+id);
+  wc.innerHTML=`<div style="padding:20px;font-size:12px;overflow-y:auto;flex:1;">
+    <div style="font-family:Orbitron,sans-serif;font-size:10px;letter-spacing:3px;color:#666;margin-bottom:16px;">LOPPUOPERAATIO — VAIHE 4</div>
+    <div style="margin-bottom:12px;padding:10px;border:1px solid #2a2a2a;">
+      <div style="color:${G.tasks.finalHack?'var(--green)':'var(--amber)'};margin-bottom:4px;">${G.tasks.finalHack?'✓':'1.'} remotewipe reeves</div>
+      <div style="color:#777;font-size:11px;">Pyyhkii Reevesin USB-varmuuskopion etänä.<br>Komento terminaalissa: <span style="color:var(--cyan);">remotewipe reeves</span></div>
+    </div>
+    <div style="margin-bottom:12px;padding:10px;border:1px solid #2a2a2a;">
+      <div style="color:${G.tasks.selfDestruct?'var(--green)':'var(--amber)'};margin-bottom:4px;">${G.tasks.selfDestruct?'✓':'2.'} selfdestruct</div>
+      <div style="color:#777;font-size:11px;">Tuhoaa oman koneen pysyvästi. Ei jälkiä.<br>Komento: <span style="color:var(--cyan);">selfdestruct</span></div>
+    </div>
+    <div style="margin-bottom:16px;padding:10px;border:1px solid #2a2a2a;">
+      <div style="color:${G.tasks.escape?'var(--green)':'var(--amber)'};margin-bottom:4px;">${G.tasks.escape?'✓':'3.'} escape</div>
+      <div style="color:#777;font-size:11px;">Pakene valitsemaasi reittiä.<br>Komento: <span style="color:var(--cyan);">escape ${G.choice||'[noble/dark/neutral]'}</span></div>
+    </div>
+    ${G.choice==='dark'?`<div style="padding:10px;border:1px solid #2a2a1a;background:rgba(255,68,0,.05);margin-bottom:12px;"><div style="color:var(--red);margin-bottom:4px;">⚡ VALINNAINEN: finalstrike</div><div style="color:#777;font-size:11px;">Tuhoaa Nova Corpin pääpalvelimen. Vain tumma-loppu.</div></div>`:''}
+  </div>`;
+}
+
+// ─── ENDINGS ───
+function triggerEnd(type){
+  G.gameEnded=true;clearInterval(G.timerInterval);
+  if(type==='caught'){document.getElementById('end-caught').classList.add('visible');return;}
+  const ends={
+    noble:{b:`<strong style="color:var(--cyan)">Sinä pakenet pohjoiseen.</strong><br>Lena Vossin laiva vie sinut rajan yli.<br>Uusi nimi. Uusi kaupunki. Vapaus.<br><br>Nova Corp hajoaa oikeudessa.<br>Walsh saa 23 vuotta. Viktor Chain 18.<br>Euroopan parlamentti uudistaa tietosuojalait.`,e:`Mira — SHADOW — jatkaa työtään muualta.<br>Ette koskaan tapaa kasvotusten.<br>Mutta tiedätte, mitä teitte yhdessä.<br><br>"Kiitos. Oikeasti." — Mira`},
+    dark:{b:`<strong style="color:var(--red)">Sinä isket viimeisen kerran.</strong><br>Nova Corpin pääpalvelin tuhoutuu.<br>Varmuuskopiot palavat. Datakeskukset sammuvat.<br><br>Sinut löydetään kolmen päivän kuluttua.<br>Oikeuskäsittely kestää kaksi vuotta.<br>Vapautus: todisteet olivat liian vahvat.`,e:`R3D_QUEEN järjestää sinulle asianajajan.<br>Z3R0 todistaa syyttömyytesi syväverkossa.<br>Lena saapuu oikeussaliin — vapaaehtoisena todistajana.<br><br>Vapaus tulee myöhään. Mutta se tulee.`},
+    neutral:{b:`<strong style="color:#aaa">Sinä katoat.</strong><br>R3D:n uusi identiteetti toimii täydellisesti.<br>Uusi maa. Uusi nimi. Ei jälkiä.<br><br>SHADOW jatkaa työtäsi nimissäsi.<br>Z3R0 kertoo syväverkossa legendoita<br>operatiivista jota ei koskaan ollut.`,e:`Viisi vuotta myöhemmin — uudessa kaupungissa —<br>luet uutisen: Nova Corp viimeinen johtohenkilö tuomittu.<br><br>Hymyilet. Tilaat kahvin. Jatkat elämää.<br>Sinua ei enää ole. Mutta teko jäi.`}
+  };
+  const e=ends[type]||ends.neutral;
+  document.getElementById({noble:'nb',dark:'db',neutral:'nnb'}[type]).innerHTML=e.b;
+  document.getElementById({noble:'ne',dark:'de',neutral:'nne'}[type]).innerHTML=e.e;
+  setTimeout(()=>document.getElementById('end-'+type).classList.add('visible'),1000);
+}
+
+// ─── NOTIFICATIONS ───
+function showN(title,msg,type){
+  const c=document.getElementById('notifs');
+  const n=document.createElement('div');n.className='notif '+(type||'');
+  n.innerHTML=`<div class="ntitle">${title}</div><div>${msg}</div>`;
+  c.appendChild(n);setTimeout(()=>n.remove(),4500);
+}
+
+// ─── START MENU ───
+let smOpen=false;
+function toggleSM(){
+  smOpen=!smOpen;let m=document.getElementById('sm');
+  if(!m){m=document.createElement('div');m.id='sm';
+  m.style.cssText='position:absolute;bottom:42px;left:0;background:#080808;border:1px solid #333;border-bottom:none;min-width:200px;z-index:200;display:none;';
+  m.innerHTML=`<div style="padding:8px 14px;font-family:Orbitron,sans-serif;font-size:9px;letter-spacing:3px;color:#444;border-bottom:1px solid #1a1a1a;">GHOST OS — PALJASTUS</div>
+  <div style="padding:10px 16px;cursor:pointer;font-size:13px;border-bottom:1px solid #111;color:#888;" ondblclick="openTerminal();toggleSM()">⬛ Terminal</div>
+  <div style="padding:10px 16px;cursor:pointer;font-size:13px;border-bottom:1px solid #111;color:#888;" ondblclick="openAllies();toggleSM()">👥 Liittolaiset</div>
+  <div style="padding:10px 16px;cursor:pointer;font-size:13px;border-bottom:1px solid #111;color:#888;" ondblclick="openFiles();toggleSM()">📁 Tiedostot</div>
+  <div style="padding:10px 16px;cursor:pointer;font-size:13px;border-bottom:1px solid #111;color:#888;" ondblclick="openMissions();toggleSM()">📋 Tehtävät</div>
+  <div style="padding:10px 16px;cursor:pointer;font-size:13px;border-bottom:1px solid #111;color:#888;" ondblclick="openMap();toggleSM()">🗺 Pakoreitti</div>
+  <div style="padding:10px 16px;cursor:pointer;font-size:13px;border-bottom:1px solid #111;color:#888;" ondblclick="openMoral();toggleSM()">⚖ Valinta</div>
+  <div style="padding:10px 16px;cursor:pointer;font-size:13px;color:#888;" ondblclick="openFinal();toggleSM()">☠ Loppuoperaatio</div>`;
+  document.getElementById('taskbar').appendChild(m);}
+  m.style.display=smOpen?'block':'none';
+}
+document.addEventListener('mousedown',e=>{if(smOpen){const m=document.getElementById('sm'),b=document.getElementById('start-btn');if(m&&!m.contains(e.target)&&e.target!==b){smOpen=false;m.style.display='none';}}});
+
+// ─── SOUND ───
+let ac=null;
+function pC(){try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.connect(g);g.connect(ac.destination);o.type='sine';o.frequency.setValueAtTime(300+Math.random()*300,ac.currentTime);g.gain.setValueAtTime(.01,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.05);o.start();o.stop(ac.currentTime+.05);}catch(e){}}
+
+// ─── START ───
+runIntro();
+</script>
+</body>
+</html>
